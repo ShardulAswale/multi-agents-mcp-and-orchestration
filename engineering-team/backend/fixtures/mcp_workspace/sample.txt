@@ -1,0 +1,2 @@
+AgentForge real MCP filesystem fixture.
+This file is intentionally safe, public, and read-only for the demonstration.
