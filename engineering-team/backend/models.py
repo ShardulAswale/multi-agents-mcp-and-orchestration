@@ -27,6 +27,8 @@ class Event(BaseModel):
     sequence: int = Field(ge=1)
     type: str
     timestamp: datetime = Field(default_factory=utc_now)
+    started_at: datetime | None = None
+    ended_at: datetime | None = None
     span_id: str
     parent_span_id: str | None = None
     source: str
@@ -50,3 +52,8 @@ class Run(BaseModel):
 
 class CreateRun(BaseModel):
     task: str = Field(min_length=1, max_length=2000)
+
+
+class ProductCheckRequest(BaseModel):
+    url: str = Field(min_length=1, max_length=2000)
+    product: str = Field(default="", max_length=200)

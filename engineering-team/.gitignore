@@ -1,5 +1,7 @@
 __pycache__/
 .pytest_cache/
+.pytest-tmp/
+.agentforge-runtime/
 *.pyc
 *.sqlite3
 *.sqlite3-*

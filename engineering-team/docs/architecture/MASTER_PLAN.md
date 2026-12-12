@@ -11,6 +11,9 @@ Source of truth: the user-reviewed **Master Plan v2**, 30 November 2026.
 - Tests are protected from edits by the Developer; held-out checks verify real changes.
 - Local-first execution, public read-only replay showcase; **no public code execution**.
 - Small changes, explicit permissions, objective evaluation.
+- Tool functionality is headless and independent from MCP adapters, event storage and React.
+- Event recording observes execution on a best-effort basis; recorder or visualiser failure never changes a tool result.
+- One structured result may feed agents, raw JSON, replay and specialised visualisers without re-execution.
 
 ## Phases
 
@@ -25,9 +28,7 @@ Source of truth: the user-reviewed **Master Plan v2**, 30 November 2026.
 
 ## Status
 
-Phase 0 scaffold and an initial Phase 1 replayable API + viewer are provided here.
-The event timeline is currently populated through a clearly synthetic fixture; **real MCP calls, LLM execution, sandboxing, and CI verification remain separate work**.
-Do not claim phase completion until the exit criteria are demonstrated by tests.
+Phase 0 and Phase 1 are implemented: the API records synthetic demos, a real restricted filesystem MCP read, or a real allowlisted product-page MCP check. The headless-tool foundation now provides typed filesystem and browser tools plus a raw Tool Playground, while UML replay is an optional module. The web check is deterministic retrieval, not an LLM agent. LLM execution, sandboxing, and CI verification remain separate work.
 
 ## Event schema decisions
 

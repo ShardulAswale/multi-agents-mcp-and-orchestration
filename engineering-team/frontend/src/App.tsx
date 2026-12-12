@@ -1,21 +1,16 @@
 import { useEffect, useState } from "react";
-
-type Run = { id: string; task: string; status: string; origin: "demo" | "actual" };
-type Event = {
-  event_id: string; sequence: number; source: string; target: string;
-  operation: string; purpose: string; status: string; duration_ms: number | null;
-  input_summary: string; output_summary: string; origin: "demo" | "actual";
-};
+import ToolPlayground from "./tools/ToolPlayground";
+import UmlReplay, {type ExecutionEvent, type Run} from "./visualisations/uml/UmlReplay";
 const api = "/api/v1";
 
 export default function App() {
   const [runs, setRuns] = useState<Run[]>([]);
   const [run, setRun] = useState<Run | null>(null);
-  const [events, setEvents] = useState<Event[]>([]);
-  const [cursor, setCursor] = useState(0);
+  const [events, setEvents] = useState<ExecutionEvent[]>([]);
   const [error, setError] = useState("");
-  const [playing, setPlaying] = useState(false);
-  const [speed, setSpeed] = useState(1);
+  const [productUrl, setProductUrl] = useState("https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html");
+  const [productName, setProductName] = useState("A Light in the Attic");
+  const [checking, setChecking] = useState(false);
 
   async function request<T>(url: string, options?: RequestInit): Promise<T> {
     const res = await fetch(url, options);
@@ -30,8 +25,8 @@ export default function App() {
 
   async function selectRun(next: Run) {
     try {
-      const data = await request<Event[]>(`${api}/runs/${next.id}/events`);
-      setRun(next); setEvents(data); setCursor(0); setPlaying(false); setError("");
+      const data = await request<ExecutionEvent[]>(`${api}/runs/${next.id}/events`);
+      setRun(next); setEvents(data); setError("");
     } catch (e) { setError(String(e)); }
   }
 
@@ -42,78 +37,82 @@ export default function App() {
     } catch (e) { setError(String(e)); }
   }
 
+  async function createMcpDemo() {
+    try {
+      const next = await request<Run>(`${api}/runs/mcp-demo`, {method: "POST"});
+      await loadRuns(); await selectRun(next);
+    } catch (e) { setError(String(e)); }
+  }
+
+  async function checkProduct(event: React.FormEvent) {
+    event.preventDefault(); setChecking(true);
+    try {
+      const next = await request<Run>(`${api}/runs/product-check`, {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({url: productUrl, product: productName}),
+      });
+      await loadRuns(); await selectRun(next);
+    } catch (e) { setError(String(e)); }
+    finally { setChecking(false); }
+  }
+
   useEffect(() => { void loadRuns(); }, []);
-  useEffect(() => {
-    if (!playing || cursor >= events.length) {
-      if (playing && cursor >= events.length) setPlaying(false);
-      return;
-    }
-    const timer = window.setTimeout(() => setCursor(n => n + 1), 900 / speed);
-    return () => window.clearTimeout(timer);
-  }, [playing, cursor, speed, events.length]);
-
-  const visible = events.slice(0, cursor);
-  const selected = visible.at(-1);
-  const lanes = [...new Set(events.flatMap(e => [e.source, e.target]))];
-
   return <main>
-    <header>
+    <nav className="topnav" aria-label="Primary navigation">
+      <a className="brand" href="#top"><span>AF</span><strong>AgentForge</strong></a>
+      <div className="navmenus">
+        <details className="navmenu">
+          <summary>AI Agents <span aria-hidden="true">⌄</span></summary>
+          <div className="dropdown">
+            <a href="#product-check"><strong>Product Agent</strong><small>Checks an allowlisted product page</small><em>LIVE</em></a>
+            <span className="disabled-item"><strong>Engineering Agent</strong><small>Read, patch and test loop</small><em>PLANNED</em></span>
+            <span className="disabled-item"><strong>Agent Team</strong><small>Planner, developer, tester and reviewer</small><em>PLANNED</em></span>
+          </div>
+        </details>
+        <details className="navmenu">
+          <summary>MCP Tools <span aria-hidden="true">⌄</span></summary>
+          <div className="dropdown">
+            <button type="button" onClick={createMcpDemo}><strong>Filesystem MCP</strong><small>Run the restricted fixture read</small><em>LIVE</em></button>
+            <a href="#product-check"><strong>Web MCP</strong><small>Retrieve an allowlisted product page</small><em>LIVE</em></a>
+            <a href="#tool-playground"><strong>Raw tool playground</strong><small>Run filesystem and browser tools directly</small><em>LIVE</em></a>
+            <span className="disabled-item"><strong>Test Runner MCP</strong><small>Sandboxed allowlisted test commands</small><em>PLANNED</em></span>
+          </div>
+        </details>
+        <details className="navmenu">
+          <summary>Integrations <span aria-hidden="true">⌄</span></summary>
+          <div className="dropdown wide">
+            <a href="#product-check"><strong>Product check</strong><small>Product Agent + Web MCP + persisted replay</small><em>LIVE</em></a>
+            <a href="#tool-playground"><strong>Tool Playground</strong><small>Headless tools + structured raw results</small><em>LIVE</em></a>
+            <button type="button" onClick={createMcpDemo}><strong>Fixture inspection</strong><small>Agent + Filesystem MCP + persisted replay</small><em>LIVE</em></button>
+            <span className="disabled-item"><strong>Bug-fix workflow</strong><small>Engineering Agent + Filesystem + Test Runner</small><em>PLANNED</em></span>
+          </div>
+        </details>
+      </div>
+      <a className="replay-link" href="#replay">Recorded runs</a>
+    </nav>
+    <header id="top">
       <div><div className="eyebrow">AGENTFORGE / ENGINEERING WORKSPACE</div><h1>Execution sequence replay</h1><p>UML-style lifelines, directional tool calls, and inspectable execution history.</p></div>
-      <button onClick={createDemo}>Create demo run</button>
+      <div className="actions"><button onClick={createMcpDemo}>Run filesystem check</button><button onClick={createDemo}>Create demo run</button></div>
     </header>
-    <section className="layout">
+    <form id="product-check" className="product-check" onSubmit={checkProduct}>
+      <div><span className="integration-label">PRODUCT AGENT + WEB MCP</span><strong>Check a product page</strong><small>Read-only retrieval. Allowed host: books.toscrape.com</small></div>
+      <label>Product <input value={productName} onChange={e=>setProductName(e.target.value)} maxLength={200}/></label>
+      <label>Product URL <input type="url" required value={productUrl} onChange={e=>setProductUrl(e.target.value)} maxLength={2000}/></label>
+      <button disabled={checking}>{checking ? "Checking…" : "Open and check"}</button>
+    </form>
+    <ToolPlayground/>
+    <section id="replay" className="layout">
       <aside>
         <h2>Recorded runs</h2>
         {runs.length === 0 && <p className="muted">No runs yet. Create an illustrative demo.</p>}
         {runs.map(r => <button key={r.id} className={run?.id===r.id?"run selected":"run"} onClick={() => void selectRun(r)}>
-          <strong>{r.task}</strong><span>{r.origin.toUpperCase()} · {r.status}</span>
+          <strong>{r.task}</strong><span>{r.origin.toUpperCase()} · {r.status} · {new Date(r.created_at).toLocaleString()}</span>
         </button>)}
-        <p className="note">DEMO traces are synthetic. No MCP tool or LLM is called by this foundation.</p>
+        <p className="note">ACTUAL runs execute a restricted MCP tool once. Product checks only retrieve allowlisted public pages; they never click or purchase. DEMO traces remain synthetic. Replay only reads persisted events.</p>
       </aside>
       <article>
         {error && <div role="alert" className="error">{error}</div>}
-        {!run ? <div className="empty">Select a run or create a demo to explore the sequence diagram.</div> : <>
-          <div className="toolbar">
-            <div><strong>{run.task}</strong><small> {run.origin === "demo" ? "SIMULATED TRACE" : "RECORDED RUN"}</small></div>
-            <div className="controls">
-              <button onClick={() => {setCursor(0);setPlaying(false)}}>↺</button>
-              <button onClick={() => {setPlaying(false);setCursor(c=>Math.max(0,c-1))}}>←</button>
-              <button onClick={() => setPlaying(v=>!v)}>{playing?"Pause":"Play"}</button>
-              <button onClick={() => {setPlaying(false);setCursor(c=>Math.min(events.length,c+1))}}>→</button>
-              <select aria-label="Playback speed" value={speed} onChange={e=>setSpeed(Number(e.target.value))}>
-                <option value={0.5}>0.5×</option><option value={1}>1×</option><option value={2}>2×</option><option value={4}>4×</option>
-              </select>
-              <span>{cursor}/{events.length}</span>
-            </div>
-          </div>
-          <input aria-label="Replay position" type="range" min="0" max={events.length} value={cursor} onChange={e=>{setPlaying(false);setCursor(Number(e.target.value))}}/>
-          <div className="sequence" style={{minWidth: Math.max(580, lanes.length*116)}}>
-            <div className="lanes" style={{gridTemplateColumns:`repeat(${lanes.length},minmax(100px,1fr))`}}>
-              {lanes.map(lane=><div key={lane} className="lane"><div className="lifeline-label">{lane}</div><div className="lifeline"/></div>)}
-            </div>
-            <div className="messages">
-              {visible.map((evt,i) => {
-                const start=lanes.indexOf(evt.source), end=lanes.indexOf(evt.target);
-                const left=(Math.min(start,end)+.5)*100/lanes.length;
-                const width=Math.max(3,Math.abs(end-start)*100/lanes.length);
-                return <button className="message" key={evt.event_id} style={{top:84+i*62,left:`${left}%`,width:`${width}%`}} onClick={()=>setCursor(i+1)}>
-                  <span className="call">{start<=end?"→":"←"} {evt.operation}</span>
-                  <span className="purpose">{evt.purpose}</span>
-                </button>;
-              })}
-            </div>
-          </div>
-          <div className="inspector">
-            <h2>Arrow inspector</h2>
-            {selected ? <>
-              <div className="detail"><span>From → To</span><strong>{selected.source} → {selected.target}</strong></div>
-              <div className="detail"><span>Operation</span><code>{selected.operation}</code></div>
-              <div className="detail"><span>Purpose</span><strong>{selected.purpose}</strong></div>
-              <div className="detail"><span>Result</span><strong>{selected.status} · {selected.duration_ms ?? "—"} ms</strong></div>
-              <div className="detail"><span>Evidence</span><strong>{selected.output_summary || "No output summary"}</strong></div>
-            </> : <p className="muted">Step forward to inspect a tool call.</p>}
-          </div>
-        </>}
+        {!run ? <div className="empty">Select a run or create a demo to explore the sequence diagram.</div> : <UmlReplay run={run} events={events}/>}
       </article>
     </section>
   </main>;
